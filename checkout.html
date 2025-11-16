@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkout — Apta Cosmetics</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+body{font-family:Inter,Arial,sans-serif;background:#fdf2f8;margin:0;padding:20px}
+.container{max-width:520px;margin:30px auto;background:#fff;padding:22px;border-radius:12px;box-shadow:0 6px 24px rgba(11,15,30,0.06)}
+h2{color:#DB2777;text-align:center}
+#details{background:#fff0f6;padding:14px;border-radius:10px;margin-bottom:18px}
+.btn{display:block;width:100%;padding:12px;border-radius:10px;border:none;font-weight:700;cursor:pointer;margin-bottom:12px;color:#fff}
+#payR{background:#DB2777}
+#gpay{background:#4285F4}
+#ppay{background:#5a31f4}
+.product-img{width:120px;height:auto;border-radius:10px;margin-right:12px;vertical-align:middle}
+.item-row{display:flex;align-items:center}
+.note{font-size:13px;color:#6b7280;margin-top:8px}
+.small{font-size:13px;color:#6b7280;margin-top:6px}
+</style>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+<div class="container">
+  <h2>Checkout</h2>
+  <div id="details">Loading order...</div>
+
+  <button id="payR" class="btn">💳 Pay with Razorpay</button>
+  <button id="gpay" class="btn">🟦 Google Pay (UPI)</button>
+  <button id="ppay" class="btn">🟪 PhonePe (UPI)</button>
+
+  <div class="note">Test GPay / PhonePe on Android mobile with app installed. Razorpay is in test mode (use test card).</div>
+</div>
+
+<script>
+// Safe cart load
+let cart = [];
+try{ cart = JSON.parse(localStorage.getItem('cart') || '[]'); } catch(e){ cart = []; console.error('cart parse error', e); }
+
+const item = (cart.length? cart[cart.length-1] : {id:'foundation', title:'Maliao Liquid Foundation', price:399, qty:1, shade:'01 White Ivory'});
+
+const detailsEl = document.getElementById('details');
+detailsEl.innerHTML = `
+  <div class="item-row">
+    <img src="pic1.jpeg" alt="product" class="product-img">
+    <div>
+      <div><strong>${item.title}</strong></div>
+      <div>Shade: <b>${item.shade}</b></div>
+      <div>Qty: <b>${item.qty}</b></div>
+      <div style="margin-top:6px;font-size:18px;color:#DB2777"><strong>₹${item.price * item.qty}</strong></div>
+    </div>
+  </div>`;
+
+// Client-side order id (for reference). For production, create server order via API.
+function genOrderId(){ return 'order_' + Math.random().toString(36).slice(2,11); }
+const clientOrderId = genOrderId();
+
+// Verify callback: post to server verify.php
+function postVerify(payload, goto){
+  fetch('verify.php', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(payload)
+  }).then(r=>r.text()).then(t=>{
+    console.log('verify response', t);
+    if(goto) window.location = goto;
+    else alert('Payment recorded');
+  }).catch(e=>{ console.error('verify error', e); alert('Verify failed'); });
+}
+
+// Razorpay start - using your provided TEST key
+function startRazor(){
+  try{
+    var options = {
+      "key": "rzp_test_Rfuy2dowD0BKFD", // TEST key (frontend only)
+      "amount": item.price * item.qty * 100,
+      "currency": "INR",
+      "name": "Apta Cosmetics",
+      "description": clientOrderId,
+      "image": "pic1.jpeg",
+      "handler": function (res){
+        // send payment info to server for logging/verification
+        postVerify({razorpay_payment_id: res.razorpay_payment_id, razorpay_order_id: res.razorpay_order_id || '', razorpay_signature: res.razorpay_signature || '', order_reference: clientOrderId, cart: item}, 'success.html');
+      },
+      "prefill": { "name": "", "email": "" },
+      "theme": { "color": "#DB2777" }
+    };
+    var rzp = new Razorpay(options);
+    rzp.open();
+  }catch(err){
+    console.error('Razorpay error', err); alert('Could not start Razorpay. See console for details.');
+  }
+}
+document.getElementById('payR').addEventListener('click', startRazor);
+
+// UPI intents: use intent:// scheme for better compatibility (Android phones)
+function openUpiIntent(pa, packageName){
+  const amount = item.price * item.qty;
+  const pn = encodeURIComponent('Apta Cosmetics');
+  const url = `intent://upi/pay?pa=${encodeURIComponent(pa)}&pn=${pn}&am=${amount}&cu=INR#Intent;scheme=upi;package=${packageName};end;`;
+  window.location.href = url;
+}
+
+// YOUR REAL UPI ID inserted below
+const UPI_ID = "9384728640@ybl";
+
+document.getElementById('gpay').addEventListener('click', function(){
+  openUpiIntent(UPI_ID, 'com.google.android.apps.nbu.paisa.user');
+});
+
+document.getElementById('ppay').addEventListener('click', function(){
+  openUpiIntent(UPI_ID, 'com.phonepe.app');
+});
+</script>
+</body>
+</html>
